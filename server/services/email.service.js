@@ -1,14 +1,21 @@
 const nodemailer = require("nodemailer");
 
+const BREVO_API_KEY = process.env.BREVO_API_KEY;
+const SENDER_NAME = "Smart Fit";
+const SENDER_EMAIL = process.env.EMAIL_FROM || process.env.GMAIL_USER;
+
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_APP_PASSWORD,
-  },
-});
+// Gmail SMTP is only used when no Brevo key is set (e.g. local development).
+const transporter = BREVO_API_KEY
+  ? null
+  : nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_APP_PASSWORD,
+      },
+    });
 
 const baseLayout = (content) => `
 <!DOCTYPE html>
@@ -97,12 +104,36 @@ const orderSummaryTable = (order) => {
 const estimatedDelivery = () => {
   const date = new Date();
   date.setDate(date.getDate() + 5);
-  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const days = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
   return `${days[date.getDay()]}, ${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
 };
 
-const orderNumber = (order) => String(order._id || "").slice(-8).toUpperCase();
+const orderNumber = (order) =>
+  String(order._id || "")
+    .slice(-8)
+    .toUpperCase();
 
 // ─── Templates ────────────────────────────────────────────────────────────────
 
@@ -210,14 +241,40 @@ const orderCancellationEmail = (name, order) =>
 
 // ─── Send utility ─────────────────────────────────────────────────────────────
 
+const sendViaBrevo = async (to, subject, html) => {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": BREVO_API_KEY,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: { name: SENDER_NAME, email: SENDER_EMAIL },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(15000), // never hang a request for more than 15s
+  });
+
+  if (!res.ok) {
+    throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+  }
+};
+
 const sendEmail = async (to, subject, html) => {
   try {
-    await transporter.sendMail({
-      from: `"Smart Fit" <${process.env.GMAIL_USER}>`,
-      to,
-      subject,
-      html,
-    });
+    if (BREVO_API_KEY) {
+      await sendViaBrevo(to, subject, html);
+    } else {
+      await transporter.sendMail({
+        from: `"${SENDER_NAME}" <${process.env.GMAIL_USER}>`,
+        to,
+        subject,
+        html,
+      });
+    }
   } catch (err) {
     process.stderr.write(`[email] Failed to send to ${to}: ${err.message}\n`);
   }
