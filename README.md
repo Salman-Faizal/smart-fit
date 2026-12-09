@@ -263,6 +263,9 @@ A Vercel SPA rewrite configuration is included in `client/vercel.json`.
 ### Customer Storefront
 ![Customer storefront](docs/screenshots/storefront.png)
 
+### Product Page
+![Product page](docs/screenshots/productpage.png)
+
 ### Style Quiz
 ![Style quiz](docs/screenshots/style-quiz.png)
 
