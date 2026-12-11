@@ -6,6 +6,7 @@ const pendingRegistrationSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true },
     hashedPassword: { type: String, required: true },
     otpCode: { type: String, required: true },
+    otpAttempts: { type: Number, default: 0 },
     otpExpiry: { type: Date, required: true },
   },
   { timestamps: true },
@@ -14,4 +15,7 @@ const pendingRegistrationSchema = new mongoose.Schema(
 // MongoDB TTL: auto-remove documents once otpExpiry is reached
 pendingRegistrationSchema.index({ otpExpiry: 1 }, { expireAfterSeconds: 0 });
 
-module.exports = mongoose.model("PendingRegistration", pendingRegistrationSchema);
+module.exports = mongoose.model(
+  "PendingRegistration",
+  pendingRegistrationSchema,
+);

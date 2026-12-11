@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const User = require("../models/User");
 const PendingRegistration = require("../models/PendingRegistration");
 const jwt = require("jsonwebtoken");
@@ -8,6 +9,7 @@ const {
   welcomeEmail,
 } = require("../services/email.service");
 
+const MAX_OTP_ATTEMPTS = 5;
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
@@ -20,8 +22,16 @@ const buildAuthUser = (user) => ({
   isDemo: !!user.isDemo,
 });
 
-const generateOtp = () =>
-  Math.floor(100000 + Math.random() * 900000).toString();
+const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
+
+// True if the last code for this pending registration was issued less than
+// RESEND_COOLDOWN_MS ago (a new code can't be requested yet).
+const inCooldown = (pending) =>
+  Boolean(
+    pending?.otpExpiry &&
+    pending.otpExpiry.getTime() - Date.now() >
+      OTP_EXPIRY_MS - RESEND_COOLDOWN_MS,
+  );
 
 const issueToken = (user) =>
   jwt.sign(
@@ -36,6 +46,10 @@ exports.register = async (req, res) => {
 
     if (!name || !email || !password) {
       return res.status(400).json({ message: "Missing Fields" });
+    }
+
+    if ([name, email, password].some((v) => typeof v !== "string")) {
+      return res.status(400).json({ message: "Invalid input" });
     }
 
     const emailRegex = /^[\w\.-]+@[\w\.-]+\.\w{2,}$/;
@@ -54,13 +68,23 @@ exports.register = async (req, res) => {
       return res.status(400).json({ message: "Email already registered" });
     }
 
+    // Stop repeated sign-ups for the same email from sending a flood of emails
+    const existingPending = await PendingRegistration.findOne({ email })
+      .select("otpExpiry")
+      .lean();
+    if (inCooldown(existingPending)) {
+      return res.status(429).json({
+        message: "Please wait a minute before requesting a new code.",
+      });
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10);
     const otp = generateOtp();
     const otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
 
     await PendingRegistration.findOneAndUpdate(
       { email },
-      { name, hashedPassword, otpCode: otp, otpExpiry },
+      { name, hashedPassword, otpCode: otp, otpExpiry, otpAttempts: 0 },
       { upsert: true, new: true },
     );
 
@@ -86,6 +110,10 @@ exports.login = async (req, res) => {
       return res.status(400).json({ message: "Missing Fields" });
     }
 
+    if (typeof email !== "string" || typeof password !== "string") {
+      return res.status(400).json({ message: "Invalid input" });
+    }
+
     const user = await User.findOne({ email });
 
     if (!user) {
@@ -99,11 +127,9 @@ exports.login = async (req, res) => {
     }
 
     if (user.isBanned) {
-      return res
-        .status(403)
-        .json({
-          message: "Your account has been suspended. Please contact support.",
-        });
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact support.",
+      });
     }
 
     user.lastLogin = new Date();
@@ -127,12 +153,28 @@ exports.verifyOtp = async (req, res) => {
       return res.status(400).json({ message: "Email and code are required." });
     }
 
-    const pending = await PendingRegistration.findOne({ email });
+    if (typeof email !== "string") {
+      return res.status(400).json({ message: "Invalid input." });
+    }
+
+    // Count this attempt first (one atomic database operation), then check the
+    // limit, so parallel guesses can't slip past it.
+    const pending = await PendingRegistration.findOneAndUpdate(
+      { email },
+      { $inc: { otpAttempts: 1 } },
+      { new: true },
+    );
 
     if (!pending) {
       return res
         .status(400)
         .json({ message: "No pending registration for this email." });
+    }
+
+    if (pending.otpAttempts > MAX_OTP_ATTEMPTS) {
+      return res.status(429).json({
+        message: "Too many incorrect attempts. Please request a new code.",
+      });
     }
 
     if (!pending.otpExpiry || pending.otpExpiry < new Date()) {
@@ -186,6 +228,10 @@ exports.resendOtp = async (req, res) => {
       return res.status(400).json({ message: "Email is required." });
     }
 
+    if (typeof email !== "string") {
+      return res.status(400).json({ message: "Invalid input." });
+    }
+
     const pending = await PendingRegistration.findOne({ email });
 
     if (!pending) {
@@ -195,11 +241,7 @@ exports.resendOtp = async (req, res) => {
     }
 
     // Rate-limit: block if last OTP was issued less than 60s ago
-    if (
-      pending.otpExpiry &&
-      pending.otpExpiry.getTime() - Date.now() >
-        OTP_EXPIRY_MS - RESEND_COOLDOWN_MS
-    ) {
+    if (inCooldown(pending)) {
       return res
         .status(429)
         .json({ message: "Please wait before requesting a new code." });
@@ -208,6 +250,7 @@ exports.resendOtp = async (req, res) => {
     const otp = generateOtp();
     pending.otpCode = otp;
     pending.otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
+    pending.otpAttempts = 0;
     await pending.save();
 
     sendEmail(
