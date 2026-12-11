@@ -210,6 +210,7 @@ Set `VITE_API_BASE_URL` to the deployed backend **before building the frontend**
 ## Notes
 
 - There is no automated test suite yet. The backend's `npm test` is a placeholder.
+- Built as an **academic project** and my first complete MERN application. It reflects what I was learning at the time, and I'm continuing to improve it.
 - Developed with assistance from **Claude Code**, particularly for the recommendation and forecasting logic, while I was building experience with these algorithms.
 
 ## Author
