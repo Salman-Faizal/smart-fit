@@ -186,6 +186,16 @@ export default function AdminLayout() {
 
       {/* Main content */}
       <div className="lg:ml-[220px]">
+        {user?.isDemo && (
+          <div className="bg-amber-100 px-6 py-4 text-center text-md text-amber-900">
+            <span className="font-semibold">[Demo Mode]</span> You have
+            read-only access to this admin dashboard <br />
+            <span className="text-sm">
+              (All data is for demonstration purposes, some information is
+              hidden, and administrative actions are disabled)
+            </span>
+          </div>
+        )}
         {/* Top header */}
         <header className="flex items-center justify-between bg-[#F8F9FA] px-4 py-3 lg:px-6">
           <div className="flex items-center gap-3">

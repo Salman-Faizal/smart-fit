@@ -1,7 +1,7 @@
 const connectDB = require("../config/db");
 const User = require("../models/User");
 
-const createAdmin = async (name, email, password, role) => {
+const createAdmin = async (name, email, password, role, isDemo = false) => {
   try {
     await connectDB();
     await User.create({
@@ -9,6 +9,7 @@ const createAdmin = async (name, email, password, role) => {
       email,
       password,
       role,
+      isDemo,
     });
     console.log("Admin created successfully");
     process.exit(0);
@@ -17,5 +18,3 @@ const createAdmin = async (name, email, password, role) => {
     process.exit(1);
   }
 };
-
-createAdmin("test-admin-1", "test@admin.com", "123456", "admin");

@@ -2,7 +2,11 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const PendingRegistration = require("../models/PendingRegistration");
 const jwt = require("jsonwebtoken");
-const { sendEmail, verificationEmail, welcomeEmail } = require("../services/email.service");
+const {
+  sendEmail,
+  verificationEmail,
+  welcomeEmail,
+} = require("../services/email.service");
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -13,13 +17,18 @@ const buildAuthUser = (user) => ({
   email: user.email,
   role: user.role,
   avatar: user.avatar || null,
+  isDemo: !!user.isDemo,
 });
 
 const generateOtp = () =>
   Math.floor(100000 + Math.random() * 900000).toString();
 
 const issueToken = (user) =>
-  jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign(
+    { id: user._id, role: user.role, isDemo: !!user.isDemo },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" },
+  );
 
 exports.register = async (req, res) => {
   try {
@@ -55,9 +64,15 @@ exports.register = async (req, res) => {
       { upsert: true, new: true },
     );
 
-    sendEmail(email, "Verify your Smart Fit account", verificationEmail(name, otp)).catch(() => {});
+    sendEmail(
+      email,
+      "Verify your Smart Fit account",
+      verificationEmail(name, otp),
+    ).catch(() => {});
 
-    res.status(200).json({ message: "Check your inbox for the 6-digit verification code." });
+    res
+      .status(200)
+      .json({ message: "Check your inbox for the 6-digit verification code." });
   } catch (err) {
     res.status(500).json({ message: "Failed to send verification code." });
   }
@@ -84,7 +99,11 @@ exports.login = async (req, res) => {
     }
 
     if (user.isBanned) {
-      return res.status(403).json({ message: "Your account has been suspended. Please contact support." });
+      return res
+        .status(403)
+        .json({
+          message: "Your account has been suspended. Please contact support.",
+        });
     }
 
     user.lastLogin = new Date();
@@ -111,11 +130,15 @@ exports.verifyOtp = async (req, res) => {
     const pending = await PendingRegistration.findOne({ email });
 
     if (!pending) {
-      return res.status(400).json({ message: "No pending registration for this email." });
+      return res
+        .status(400)
+        .json({ message: "No pending registration for this email." });
     }
 
     if (!pending.otpExpiry || pending.otpExpiry < new Date()) {
-      return res.status(400).json({ message: "Code expired. Request a new one." });
+      return res
+        .status(400)
+        .json({ message: "Code expired. Request a new one." });
     }
 
     if (pending.otpCode !== String(otp).trim()) {
@@ -139,7 +162,11 @@ exports.verifyOtp = async (req, res) => {
 
     await PendingRegistration.deleteOne({ email });
 
-    sendEmail(email, `Welcome to Smart Fit, ${user.name}! 👋`, welcomeEmail(user.name)).catch(() => {});
+    sendEmail(
+      email,
+      `Welcome to Smart Fit, ${user.name}! 👋`,
+      welcomeEmail(user.name),
+    ).catch(() => {});
 
     res.status(200).json({
       message: "Email verified successfully.",
@@ -162,12 +189,20 @@ exports.resendOtp = async (req, res) => {
     const pending = await PendingRegistration.findOne({ email });
 
     if (!pending) {
-      return res.status(400).json({ message: "No pending registration for this email." });
+      return res
+        .status(400)
+        .json({ message: "No pending registration for this email." });
     }
 
     // Rate-limit: block if last OTP was issued less than 60s ago
-    if (pending.otpExpiry && (pending.otpExpiry.getTime() - Date.now()) > (OTP_EXPIRY_MS - RESEND_COOLDOWN_MS)) {
-      return res.status(429).json({ message: "Please wait before requesting a new code." });
+    if (
+      pending.otpExpiry &&
+      pending.otpExpiry.getTime() - Date.now() >
+        OTP_EXPIRY_MS - RESEND_COOLDOWN_MS
+    ) {
+      return res
+        .status(429)
+        .json({ message: "Please wait before requesting a new code." });
     }
 
     const otp = generateOtp();
@@ -175,7 +210,11 @@ exports.resendOtp = async (req, res) => {
     pending.otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
     await pending.save();
 
-    sendEmail(email, "Verify your Smart Fit account", verificationEmail(pending.name, otp)).catch(() => {});
+    sendEmail(
+      email,
+      "Verify your Smart Fit account",
+      verificationEmail(pending.name, otp),
+    ).catch(() => {});
 
     res.status(200).json({ message: "A new code has been sent." });
   } catch (_err) {

@@ -1,3 +1,5 @@
+const { READ_ONLY_METHODS, sanitizeForDemo } = require("./demoMode");
+
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 require("dotenv").config();
@@ -18,10 +20,22 @@ const protect = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
 
+    if (decoded.isDemo) {
+      if (!READ_ONLY_METHODS.includes(req.method)) {
+        return res
+          .status(403)
+          .json({ message: "Demo mode: this account is read-only." });
+      }
+      const originalJson = res.json.bind(res);
+      res.json = (body) => originalJson(sanitizeForDemo(body, decoded.id));
+    }
+
     if (decoded.role === "customer") {
       const user = await User.findById(decoded.id).select("isBanned").lean();
       if (user && user.isBanned) {
-        return res.status(403).json({ message: "Your account has been suspended." });
+        return res
+          .status(403)
+          .json({ message: "Your account has been suspended." });
       }
     }
 

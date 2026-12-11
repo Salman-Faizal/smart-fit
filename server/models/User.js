@@ -31,21 +31,32 @@ const userSchema = new mongoose.Schema(
     // Extended profile fields
     phone: String,
     dateOfBirth: Date,
-    gender: { type: String, enum: ["male", "female", "other", ""], default: "" },
+    gender: {
+      type: String,
+      enum: ["male", "female", "other", ""],
+      default: "",
+    },
     // Addresses
     addresses: [addressSchema],
     // Activity / recommendation data
     recentlyViewed: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
     viewedProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
-    purchasedProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
+    purchasedProducts: [
+      { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+    ],
     wishlist: [
       {
-        product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+        product: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Product",
+          required: true,
+        },
         addedAt: { type: Date, default: Date.now },
         _id: false,
       },
     ],
     isBanned: { type: Boolean, default: false },
+    isDemo: { type: Boolean, default: false },
     lastLogin: { type: Date, default: null },
   },
   { timestamps: true },
